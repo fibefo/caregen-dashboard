@@ -2097,6 +2097,30 @@ def krx_rank_debug(code: str = DEFAULT_CODE, date: str = ""):
                 for i in range(lo, hi)
             ]
     out.update(fetch_krx_overall_rank(code, basDd))
+    # KRX 원시 응답 프로브 — 0건 원인(타임아웃/인증/빈응답) 진단용. 최근 5일 직접 호출.
+    from datetime import datetime, timedelta, timezone
+    kst = timezone(timedelta(hours=9))
+    base_d = datetime.now(kst).replace(tzinfo=None)
+    probes = []
+    for back in range(0, 5):
+        dd = (base_d - timedelta(days=back)).strftime("%Y%m%d")
+        info = {"basDd": dd}
+        try:
+            r = requests.get(f"{KRX_BASE}/stk_bydd_trd", params={"basDd": dd},
+                             headers={"AUTH_KEY": KRX_API_KEY}, timeout=15)
+            info["status"] = r.status_code
+            info["len"] = len(r.text)
+            info["head"] = r.text[:180]
+            try:
+                j = r.json()
+                ob = j.get("OutBlock_1") or j.get("output")
+                info["rows"] = len(ob) if isinstance(ob, list) else None
+            except Exception as e:
+                info["json_err"] = str(e)[:80]
+        except Exception as e:
+            info["exc"] = type(e).__name__ + ": " + str(e)[:150]
+        probes.append(info)
+    out["krx_probe"] = probes
     return out
 
 
